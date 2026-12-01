@@ -1,0 +1,78 @@
+name: Build Frost Resonance
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+      fail-fast: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package artefacts
+        shell: bash
+        run: |
+          mkdir -p package
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp -r build/FrostResonance_artefacts/Release/* package/ || true
+            cd package
+            zip -r ../FrostResonance-${{ runner.os }}.zip .
+          else
+            cp -r build/FrostResonance_artefacts/Release/* package/ || true
+            cd package
+            zip -r ../FrostResonance-${{ runner.os }}.zip .
+          fi
+
+      - name: Upload artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrostResonance-${{ runner.os }}
+          path: FrostResonance-${{ runner.os }}.zip
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: Download all artefacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artefacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Frost Resonance Build ${{ github.run_number }}
+          body: |
+            Automated build of Frost Resonance (daily-vst-20261201)
+            - macOS: VST3 + Standalone
+            - Windows: VST3 + Standalone
+            Date-seeded instrument with aftertouch and sustain pedal support.
+          files: |
+            artefacts/FrostResonance-macOS/FrostResonance-macOS.zip
+            artefacts/FrostResonance-Windows/FrostResonance-Windows.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
